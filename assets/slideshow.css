@@ -1,0 +1,64 @@
+/* WebsiteBG – Hintergrund-Diashow */
+.websitebg {
+	position: fixed;
+	top: 0;
+	right: 0;
+	bottom: 0;
+	left: 0;
+	z-index: -1;
+	overflow: hidden;
+	pointer-events: none;
+}
+
+/* Die Bühne ragt über den Rand hinaus, damit die Unschärfe keine hellen Ränder erzeugt. */
+.websitebg__stage {
+	position: absolute;
+	top: calc(var(--websitebg-bleed, 40px) * -1);
+	right: calc(var(--websitebg-bleed, 40px) * -1);
+	bottom: calc(var(--websitebg-bleed, 40px) * -1);
+	left: calc(var(--websitebg-bleed, 40px) * -1);
+	-webkit-filter: grayscale(1) blur(var(--websitebg-blur, 8px));
+	filter: grayscale(1) blur(var(--websitebg-blur, 8px));
+	will-change: filter;
+	transform: translateZ(0);
+}
+
+.websitebg__layer {
+	position: absolute;
+	top: 0;
+	right: 0;
+	bottom: 0;
+	left: 0;
+	background-position: center center;
+	background-repeat: no-repeat;
+	background-size: cover;
+	opacity: 0;
+	z-index: 1;
+	transition: opacity var(--websitebg-fade, 2s) ease-in-out;
+}
+
+.websitebg__layer.is-front {
+	z-index: 2;
+}
+
+.websitebg__layer.is-visible {
+	opacity: 1;
+}
+
+.websitebg__overlay {
+	position: absolute;
+	top: 0;
+	right: 0;
+	bottom: 0;
+	left: 0;
+}
+
+.websitebg__layer video {
+	position: absolute;
+	top: 0;
+	left: 0;
+	width: 100%;
+	height: 100%;
+	object-fit: cover;
+	object-position: center center;
+}
