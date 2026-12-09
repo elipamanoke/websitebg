@@ -190,15 +190,39 @@
 			v.addEventListener('loadeddata', function () {
 				finish(true);
 			});
-			v.addEventListener('error', function () {
-				finish(false);
-			});
-			v.src = item.src;
-			v.load();
+
+			// Quellen der Reihe nach probieren (MP4/WebM vor dem .mov-Original).
+			var sources = item.sources && item.sources.length ? item.sources : [{ src: item.src, type: '' }];
+			var next = 0;
+			var tryNext = function () {
+				if (next >= sources.length) {
+					finish(false);
+					return;
+				}
+				var s = sources[next++];
+				// Was der Browser sicher nicht kann, gar nicht erst laden. Ein leeres
+				// canPlayType bei QuickTime heißt aber nicht "nein": Chrome spielt .mov oft trotzdem.
+				if (s.type && s.type !== 'video/quicktime' && v.canPlayType(s.type) === '') {
+					tryNext();
+					return;
+				}
+				v.src = s.src;
+				v.load();
+			};
+			v.addEventListener('error', tryNext);
+			tryNext();
 		});
 	}
 
+	// Ein Video, das sich nicht abspielen lässt und kein Standbild hat, würde nur eine leere Fläche zeigen.
+	function isDead(slide) {
+		return !!(slide && slide.video && !slide.ok && !slide.item.poster);
+	}
+
 	function prepare(item) {
+		if (item.dead) {
+			return Promise.resolve({ item: item, video: null, ok: false, dead: true });
+		}
 		if (item.type === 'video') {
 			return loadVideo(item);
 		}
@@ -352,8 +376,23 @@
 
 		promise.then(function (slide) {
 			current = idx;
-			run(slide);
+			showOrSkip(slide);
 		});
+	}
+
+	// Nicht abspielbare Elemente merken und überspringen. Sind alle tot, bleibt die dunkle Grundfläche.
+	var deadInRow = 0;
+	function showOrSkip(slide) {
+		if (slide.dead || isDead(slide)) {
+			slide.item.dead = true;
+			deadInRow++;
+			if (deadInRow < items.length) {
+				advance();
+			}
+			return;
+		}
+		deadInRow = 0;
+		run(slide);
 	}
 
 	function run(slide) {
@@ -365,5 +404,5 @@
 		}
 	}
 
-	prepare(items[0]).then(run);
+	prepare(items[0]).then(showOrSkip);
 })();

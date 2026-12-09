@@ -8,6 +8,8 @@
 	z-index: -1;
 	overflow: hidden;
 	pointer-events: none;
+	/* dark base while media loads or when nothing can be shown: never a white page */
+	background-color: var(--websitebg-fallback, var(--eli-color-black, #0b0b0e));
 }
 
 /* Die Bühne ragt über den Rand hinaus, damit die Unschärfe keine hellen Ränder erzeugt. */
