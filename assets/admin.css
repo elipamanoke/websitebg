@@ -69,3 +69,8 @@
 	object-fit: contain;
 	background: #1d2327;
 }
+
+/* Video only as .mov (HEVC): does not play in every browser */
+.websitebg-image-list li.is-mov-only {
+	border: 3px solid #dba617;
+}

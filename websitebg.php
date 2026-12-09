@@ -2,7 +2,7 @@
 /**
  * Plugin Name:       WebsiteBG – Schwarz-Weiß-Hintergrund-Diashow
  * Description:       Zeigt eine Foto- und Video-Diashow im Hintergrund der Website – in Schwarz-Weiß, weichgezeichnet und mit organisch wechselnder Unschärfe.
- * Version:           1.1.0
+ * Version:           1.2.0
  * Requires at least: 5.6
  * Requires PHP:      7.2
  * License:           GPL-2.0-or-later
@@ -14,7 +14,7 @@ if ( ! defined( 'ABSPATH' ) ) {
 	exit;
 }
 
-define( 'WEBSITEBG_VERSION', '1.1.0' );
+define( 'WEBSITEBG_VERSION', '1.2.0' );
 define( 'WEBSITEBG_FILE', __FILE__ );
 define( 'WEBSITEBG_URL', plugin_dir_url( __FILE__ ) );
 
@@ -129,6 +129,73 @@ final class WebsiteBG {
 		return wp_get_attachment_image_url( $id, 'thumbnail' );
 	}
 
+	/**
+	 * Abspielbare Quellen eines Videos, beste zuerst.
+	 *
+	 * iPhone-Videos (.mov, HEVC) spielen nicht in jedem Browser. Liegt im selben
+	 * Upload-Ordner eine Datei mit gleichem Namen als .mp4 (H.264) oder .webm,
+	 * wird sie zuerst angeboten; das Original bleibt als letzte Quelle dabei.
+	 */
+	public static function video_sources( $id ) {
+		$url  = wp_get_attachment_url( $id );
+		$file = get_attached_file( $id );
+		if ( ! $url ) {
+			return array();
+		}
+
+		$sources = array();
+		if ( $file ) {
+			$dir  = dirname( $file );
+			$name = pathinfo( $file, PATHINFO_FILENAME );
+			$ext  = strtolower( pathinfo( $file, PATHINFO_EXTENSION ) );
+			foreach ( array( 'mp4' => 'video/mp4', 'webm' => 'video/webm' ) as $alt => $mime ) {
+				if ( $alt !== $ext && file_exists( "{$dir}/{$name}.{$alt}" ) ) {
+					$sources[] = array(
+						'src'  => trailingslashit( dirname( $url ) ) . rawurlencode( $name ) . '.' . $alt,
+						'type' => $mime,
+					);
+				}
+			}
+		}
+
+		$sources[] = array(
+			'src'  => $url,
+			'type' => (string) get_post_mime_type( $id ),
+		);
+		return $sources;
+	}
+
+	/**
+	 * Standbild neben dem Video (gleicher Name, .jpg/.webp/.png), z. B. IMG_2602.jpg
+	 * neben IMG_2602.mov. Wird gezeigt, solange das Video lädt oder wenn es nicht spielt.
+	 */
+	public static function video_poster_file( $id ) {
+		$url  = wp_get_attachment_url( $id );
+		$file = get_attached_file( $id );
+		if ( ! $url || ! $file ) {
+			return '';
+		}
+		$dir  = dirname( $file );
+		$name = pathinfo( $file, PATHINFO_FILENAME );
+		foreach ( array( 'jpg', 'webp', 'png' ) as $ext ) {
+			if ( file_exists( "{$dir}/{$name}.{$ext}" ) ) {
+				return trailingslashit( dirname( $url ) ) . rawurlencode( $name ) . '.' . $ext;
+			}
+		}
+		return '';
+	}
+
+	/**
+	 * Video, das nur als .mov/QuickTime vorliegt (ohne MP4/WebM daneben).
+	 */
+	public static function is_mov_only( $id ) {
+		if ( 'video' !== self::media_type( $id ) ) {
+			return false;
+		}
+		$sources = self::video_sources( $id );
+		return 1 === count( $sources ) && 'video/quicktime' === $sources[0]['type'];
+	}
+
 	public static function image_sizes() {
 		$sizes = array();
 		foreach ( get_intermediate_image_sizes() as $s ) {
@@ -205,11 +272,27 @@ final class WebsiteBG {
 				<h2><?php esc_html_e( 'Bilder & Videos', 'websitebg' ); ?></h2>
 				<p class="description"><?php esc_html_e( 'Reihenfolge per Drag & Drop ändern. Bilder und Videos werden automatisch in Schwarz-Weiß und weichgezeichnet angezeigt. Videos laufen stumm.', 'websitebg' ); ?></p>
 
+				<?php $mov_count = count( array_filter( $ids, array( __CLASS__, 'is_mov_only' ) ) ); ?>
+				<?php if ( $mov_count ) : ?>
+					<div class="notice notice-warning inline"><p>
+						<?php
+						printf(
+							/* translators: %d: number of videos */
+							esc_html( _n( '%d Video liegt nur als .mov (iPhone/HEVC) vor.', '%d Videos liegen nur als .mov (iPhone/HEVC) vor.', $mov_count, 'websitebg' ) ),
+							(int) $mov_count
+						);
+						echo ' ';
+						esc_html_e( 'Firefox, viele Android-Geräte und manche Chrome-Versionen können sie nicht abspielen und überspringen sie. Lege eine MP4-Fassung (H.264) mit gleichem Dateinamen in denselben Upload-Ordner, z. B. IMG_2602.mp4 neben IMG_2602.mov – sie wird dann automatisch zuerst verwendet. Ein Standbild mit gleichem Namen (IMG_2602.jpg) wird angezeigt, solange das Video lädt. Markierte Vorschaubilder (gelber Rand) sind betroffen.', 'websitebg' );
+						?>
+					</p></div>
+				<?php endif; ?>
+
 				<ul id="websitebg-image-list" class="websitebg-image-list">
 					<?php foreach ( $ids as $id ) : ?>
 						<?php $thumb = self::admin_thumb( $id ); ?>
 						<?php if ( $thumb ) : ?>
-							<li data-id="<?php echo esc_attr( $id ); ?>" class="<?php echo 'video' === self::media_type( $id ) ? 'is-video' : ''; ?>">
+							<?php $mov_only = self::is_mov_only( $id ); ?>
+							<li data-id="<?php echo esc_attr( $id ); ?>" class="<?php echo esc_attr( trim( ( 'video' === self::media_type( $id ) ? 'is-video' : '' ) . ( $mov_only ? ' is-mov-only' : '' ) ) ); ?>"<?php echo $mov_only ? ' title="' . esc_attr__( 'Nur .mov: spielt nicht in jedem Browser', 'websitebg' ) . '"' : ''; ?>>
 								<img src="<?php echo esc_url( $thumb ); ?>" alt="" />
 								<button type="button" class="websitebg-remove" aria-label="<?php esc_attr_e( 'Entfernen', 'websitebg' ); ?>">&times;</button>
 							</li>
@@ -329,13 +412,15 @@ final class WebsiteBG {
 					);
 				}
 			} elseif ( 'video' === $type ) {
-				$url = wp_get_attachment_url( $id );
-				if ( $url ) {
+				$sources = self::video_sources( $id );
+				if ( $sources ) {
 					$poster  = get_the_post_thumbnail_url( $id, $o['image_size'] );
+					$poster  = $poster ? $poster : self::video_poster_file( $id );
 					$items[] = array(
-						'type'   => 'video',
-						'src'    => $url,
-						'poster' => $poster ? $poster : '',
+						'type'    => 'video',
+						'src'     => $sources[0]['src'],
+						'sources' => $sources,
+						'poster'  => $poster ? $poster : '',
 					);
 				}
 			}
